@@ -1,0 +1,25 @@
+name: Verify 24-kg
+on:
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download apktool
+        run: curl -L --fail -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.9.3/apktool_2.9.3.jar
+      - name: Decompile
+        run: java -jar apktool.jar d -f input/24kg.apk -o verify_out
+      - name: Check
+        run: bash verify_24kg.sh
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-24kg
+          path: verify-report.txt
+          retention-days: 30
