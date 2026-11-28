@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Apply minimal smali patches to Orientation Controller v23 -> v26.
+
+Carries forward the v25 fixes and adds two regression fixes:
+
+v25 fixes (kept):
+  Patch 1: floatWindow overlay window screenOrientation -> UNSPECIFIED (-1),
+           so the always-on overlay no longer suppresses foreground apps'
+           own orientation requests.
+  Patch 2: onFrontTaskChanged -> no-op, so foreground task switches never
+           overwrite the user's manual "State".
+  Patch 3: floatWindow user_rotation write no longer gated by "modifySet".
+
+v26 regression fixes (new):
+  Patch 4 (repeated suggestion prompt):
+    onOrientationChanged compared the new sensor mode against
+    layoutParams.screenOrientation, which patch 1 pinned to -1 -> never equal
+    -> the suggestion popped even when sensor direction == locked direction.
+    Compare against the real locked direction sp.getInt("State", 99) instead,
+    restoring original "don't prompt when already locked to that direction".
+
+  Patch 5/6 (lock screen forced orientation lost):
+    The overlay's fixed screenOrientation is what forced the keyguard to the
+    locked orientation originally. While UNSPECIFIED is required in the
+    foreground so apps can request their own orientation, the lock screen has
+    no such need. Add a helper that updates ONLY the overlay's
+    screenOrientation. On SCREEN_OFF set it to the locked State; on SCREEN_ON
+    set it back to -1. This restores keyguard orientation without touching
+    the foreground app-request priority that was already accepted.
+"""
+import sys, pathlib
+
+ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else "out/smali/smali")
+RS = ROOT / "com/tile/rotation2/RotationService.smali"
+RS1 = ROOT / "com/tile/rotation2/RotationService$1.smali"
+RS3 = ROOT / "com/tile/rotation2/RotationService$3.smali"
+RS4 = ROOT / "com/tile/rotation2/RotationService$4.smali"
+
+
+def patch_float_window():
+    text = RS.read_text(encoding="utf-8")
+    # Patch 1
+    old = """    .line 294
+    iget-object v0, p0, Lcom/tile/rotation2/RotationService;->layoutParams:Landroid/view/WindowManager$LayoutParams;
+
+    iput p1, v0, Landroid/view/WindowManager$LayoutParams;->screenOrientation:I
+"""
+    new = """    .line 294
+    iget-object v0, p0, Lcom/tile/rotation2/RotationService;->layoutParams:Landroid/view/WindowManager$LayoutParams;
+
+    const/4 p1, -0x1
+
+    iput p1, v0, Landroid/view/WindowManager$LayoutParams;->screenOrientation:I
+"""
+    assert text.count(old) == 1, "patch1: screenOrientation write count=%d" % text.count(old)
+    text = text.replace(old, new, 1)
+    # Patch 3
+    guard = """    iget-boolean v0, p0, Lcom/tile/rotation2/RotationService;->modifySet:Z
+
+    const/16 v1, 0x8
+
+    const/4 v2, 0x1
+
+    if-eqz v0, :cond_2
+"""
+    unguarded = """    const/16 v1, 0x8
+
+    const/4 v2, 0x1
+
+    nop
+"""
+    assert text.count(guard) == 1, "patch3: modifySet guard count=%d" % text.count(guard)
+    text = text.replace(guard, unguarded, 1)
+
+    # Patch 5: add helper methods right after floatWindow, before lambda$showSuggest$0.
+    anchor = """    :goto_2
+    return-void
+.end method
+
+.method synthetic lambda$showSuggest$0$com-tile-rotation2-RotationService()V
+"""
+    helpers = """    :goto_2
+    return-void
+.end method
+
+.method public setLockOverlayOrientation(I)V
+    .locals 3
+    iget-boolean v0, p0, Lcom/tile/rotation2/RotationService;->exist:Z
+
+    if-nez v0, :cond_2
+
+    iget-object v0, p0, Lcom/tile/rotation2/RotationService;->layoutParams:Landroid/view/WindowManager$LayoutParams;
+
+    iput p1, v0, Landroid/view/WindowManager$LayoutParams;->screenOrientation:I
+
+    iget-object v0, p0, Lcom/tile/rotation2/RotationService;->wm:Landroid/view/WindowManager;
+
+    iget-object v1, p0, Lcom/tile/rotation2/RotationService;->view:Landroid/widget/ImageView;
+
+    iget-object v2, p0, Lcom/tile/rotation2/RotationService;->layoutParams:Landroid/view/WindowManager$LayoutParams;
+
+    invoke-interface {v0, v1, v2}, Landroid/view/WindowManager;->updateViewLayout(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V
+
+    :cond_2
+    return-void
+.end method
+
+.method public applyLockScreenOrientation()V
+    .locals 3
+    iget-object v0, p0, Lcom/tile/rotation2/RotationService;->sp:Landroid/content/SharedPreferences;
+
+    const-string v1, "State"
+
+    const/16 v2, 0x63
+
+    invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences;->getInt(Ljava/lang/String;I)I
+
+    move-result v0
+
+    const/16 v1, 0x63
+
+    if-ne v0, v1, :cond_0
+
+    const/4 v0, -0x1
+
+    :cond_0
+    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->setLockOverlayOrientation(I)V
+
+    return-void
+.end method
+
+.method public clearLockScreenOrientation()V
+    .locals 1
+    const/4 v0, -0x1
+
+    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->setLockOverlayOrientation(I)V
+
+    return-void
+.end method
+
+.method synthetic lambda$showSuggest$0$com-tile-rotation2-RotationService()V
+"""
+    assert text.count(anchor) == 1, "patch5: anchor count=%d" % text.count(anchor)
+    text = text.replace(anchor, helpers, 1)
+
+    # Register ACTION_USER_PRESENT so we know exactly when the user unlocks.
+    reg_old = """    .line 183
+    const-string v1, "android.intent.action.SCREEN_ON"
+
+    invoke-virtual {v0, v1}, Landroid/content/IntentFilter;->addAction(Ljava/lang/String;)V
+"""
+    reg_new = """    .line 183
+    const-string v1, "android.intent.action.SCREEN_ON"
+
+    invoke-virtual {v0, v1}, Landroid/content/IntentFilter;->addAction(Ljava/lang/String;)V
+
+    const-string v1, "android.intent.action.USER_PRESENT"
+
+    invoke-virtual {v0, v1}, Landroid/content/IntentFilter;->addAction(Ljava/lang/String;)V
+"""
+    assert text.count(reg_old) == 1, "patch5b: register block count=%d" % text.count(reg_old)
+    text = text.replace(reg_old, reg_new, 1)
+    RS.write_text(text, encoding="utf-8")
+    print("PATCH 1 OK: floatWindow screenOrientation -> UNSPECIFIED (-1)")
+    print("PATCH 3 OK: user_rotation write unconditional")
+    print("PATCH 5 OK: added lock-screen orientation helper methods")
+
+
+def patch_front_task():
+    text = RS4.read_text(encoding="utf-8")
+    start = text.index(".method public onFrontTaskChanged(Ljava/lang/String;)V")
+    end = text.index(".end method", start) + len(".end method")
+    new_method = """.method public onFrontTaskChanged(Ljava/lang/String;)V
+    .locals 0
+
+    .line 309
+    return-void
+.end method"""
+    RS4.write_text(text[:start] + new_method + text[end:], encoding="utf-8")
+    print("PATCH 2 OK: onFrontTaskChanged -> no-op")
+
+
+def patch_sensor():
+    text = RS3.read_text(encoding="utf-8")
+    old = """    iget-object p1, p0, Lcom/tile/rotation2/RotationService$3;->this$0:Lcom/tile/rotation2/RotationService;
+
+    invoke-static {p1}, Lcom/tile/rotation2/RotationService;->access$1000(Lcom/tile/rotation2/RotationService;)I
+
+    move-result p1
+
+    iget-object v0, p0, Lcom/tile/rotation2/RotationService$3;->this$0:Lcom/tile/rotation2/RotationService;
+
+    invoke-static {v0}, Lcom/tile/rotation2/RotationService;->access$1100(Lcom/tile/rotation2/RotationService;)Landroid/view/WindowManager$LayoutParams;
+
+    move-result-object v0
+
+    iget v0, v0, Landroid/view/WindowManager$LayoutParams;->screenOrientation:I
+
+    if-eq p1, v0, :cond_6
+"""
+    new = """    iget-object p1, p0, Lcom/tile/rotation2/RotationService$3;->this$0:Lcom/tile/rotation2/RotationService;
+
+    invoke-static {p1}, Lcom/tile/rotation2/RotationService;->access$1000(Lcom/tile/rotation2/RotationService;)I
+
+    move-result p1
+
+    iget-object v0, p0, Lcom/tile/rotation2/RotationService$3;->this$0:Lcom/tile/rotation2/RotationService;
+
+    invoke-static {v0}, Lcom/tile/rotation2/RotationService;->access$100(Lcom/tile/rotation2/RotationService;)Landroid/content/SharedPreferences;
+
+    move-result-object v0
+
+    const-string v1, "State"
+
+    const/16 v2, 0x63
+
+    invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences;->getInt(Ljava/lang/String;I)I
+
+    move-result v0
+
+    if-eq p1, v0, :cond_6
+"""
+    assert text.count(old) == 1, "patch4: sensor compare block count=%d" % text.count(old)
+    text = text.replace(old, new, 1)
+    # Method now uses v2 -> widen locals from 2 to 3.
+    head_old = ".method public onOrientationChanged(I)V\n    .locals 2\n"
+    head_new = ".method public onOrientationChanged(I)V\n    .locals 3\n"
+    assert text.count(head_old) == 1, "patch4: locals head count=%d" % text.count(head_old)
+    text = text.replace(head_old, head_new, 1)
+    RS3.write_text(text, encoding="utf-8")
+    print("PATCH 4 OK: sensor compares against sp.State instead of pinned -1")
+
+
+def patch_receiver():
+    text = RS1.read_text(encoding="utf-8")
+    # Patch 6a: SCREEN_OFF -> apply locked orientation (after disabling sensor).
+    off_old = """    :pswitch_3
+    iget-object p1, p0, Lcom/tile/rotation2/RotationService$1;->this$0:Lcom/tile/rotation2/RotationService;
+
+    invoke-static {p1}, Lcom/tile/rotation2/RotationService;->access$000(Lcom/tile/rotation2/RotationService;)Landroid/view/OrientationEventListener;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Landroid/view/OrientationEventListener;->disable()V
+
+    :cond_d
+"""
+    off_new = """    :pswitch_3
+    iget-object p1, p0, Lcom/tile/rotation2/RotationService$1;->this$0:Lcom/tile/rotation2/RotationService;
+
+    invoke-static {p1}, Lcom/tile/rotation2/RotationService;->access$000(Lcom/tile/rotation2/RotationService;)Landroid/view/OrientationEventListener;
+
+    move-result-object p1
+
+    invoke-virtual {p1}, Landroid/view/OrientationEventListener;->disable()V
+
+    iget-object p1, p0, Lcom/tile/rotation2/RotationService$1;->this$0:Lcom/tile/rotation2/RotationService;
+
+    invoke-virtual {p1}, Lcom/tile/rotation2/RotationService;->applyLockScreenOrientation()V
+
+    :cond_d
+"""
+    assert text.count(off_old) == 1, "patch6a: SCREEN_OFF block count=%d" % text.count(off_old)
+    text = text.replace(off_old, off_new, 1)
+    # v29 change: DO NOT clear on SCREEN_ON. Keep the fixed orientation through
+    # the whole lock-screen period so keyguard renders with it. Instead, clear
+    # on ACTION_USER_PRESENT (real unlock) via a pre-check at method entry.
+    # Pre-check inserted before the original action/hash switch.
+    entry_old = """    .line 51
+    invoke-virtual {p2}, Landroid/content/Intent;->getAction()Ljava/lang/String;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/String;->hashCode()I
+"""
+    entry_new = """    .line 51
+    invoke-virtual {p2}, Landroid/content/Intent;->getAction()Ljava/lang/String;
+
+    move-result-object v0
+
+    const-string v1, "android.intent.action.USER_PRESENT"
+
+    invoke-virtual {v0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-nez v1, :cond_not_unlock
+
+    iget-object v1, p0, Lcom/tile/rotation2/RotationService$1;->this$0:Lcom/tile/rotation2/RotationService;
+
+    invoke-virtual {v1}, Lcom/tile/rotation2/RotationService;->clearLockScreenOrientation()V
+
+    :cond_not_unlock
+    invoke-virtual {v0}, Ljava/lang/String;->hashCode()I
+"""
+    assert text.count(entry_old) == 1, "patch6b: onReceive entry count=%d" % text.count(entry_old)
+    text = text.replace(entry_old, entry_new, 1)
+    RS1.write_text(text, encoding="utf-8")
+    print("PATCH 6 OK: SCREEN_OFF applies lock orientation; USER_PRESENT clears it (SCREEN_ON no longer clears)")
+
+
+patch_float_window()
+patch_front_task()
+patch_sensor()
+patch_receiver()
+print("All v26 patches applied.")
