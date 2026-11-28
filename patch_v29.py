@@ -39,9 +39,9 @@ RS4 = ROOT / "com/tile/rotation2/RotationService$4.smali"
 
 def patch_float_window():
     text = RS.read_text(encoding="utf-8")
-    field_anchor = ".field private exist:Z\\n"
+    field_anchor = ".field private exist:Z\n"
     assert text.count(field_anchor) == 1, "appRequesting field anchor mismatch"
-    text = text.replace(field_anchor, field_anchor + "\\n.field private appRequesting:Z\\n", 1)
+    text = text.replace(field_anchor, field_anchor + "\n.field private appRequesting:Z\n", 1)
     # Patch 1
     old = """    .line 294
     iget-object v0, p0, Lcom/tile/rotation2/RotationService;->layoutParams:Landroid/view/WindowManager$LayoutParams;
