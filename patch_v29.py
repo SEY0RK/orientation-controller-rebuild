@@ -87,7 +87,7 @@ def patch_float_window():
     .locals 3
     iget-boolean v0, p0, Lcom/tile/rotation2/RotationService;->exist:Z
 
-    if-nez v0, :cond_2
+    if-eqz v0, :cond_2
 
     iget-object v0, p0, Lcom/tile/rotation2/RotationService;->layoutParams:Landroid/view/WindowManager$LayoutParams;
 
