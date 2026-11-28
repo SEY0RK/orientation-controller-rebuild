@@ -5,7 +5,7 @@ BT="$ANDROID_SDK_ROOT/build-tools/34.0.0"
 java -jar apktool.jar b out/smali -o unsigned.apk
 
 printf '%s' "$KS_B64" | base64 -d > keystore.p12
-printf '%s' "$KS_PWD" > .kspass
+printf '%s\n' "$KS_PWD" > .kspass
 echo "keystore bytes: $(stat -c%s keystore.p12)"
 
 "$BT/zipalign" -v -p 4 unsigned.apk aligned.apk
