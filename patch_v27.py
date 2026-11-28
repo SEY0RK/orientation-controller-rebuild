@@ -56,7 +56,7 @@ def patch_rotation_service():
 
     # P3a: add appRequesting instance field (default false).
     fanchor = ".field private exist:Z\n"
-    text = add_field(text, fanchor, ".field private appRequesting:Z = false\n")
+    text = add_field(text, fanchor, ".field private appRequesting:Z\n")
 
     # P6/P1: floatWindow unconditional user_rotation (drop modifySet guard)
     guard = """    iget-boolean v0, p0, Lcom/tile/rotation2/RotationService;->modifySet:Z
