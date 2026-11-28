@@ -409,7 +409,7 @@ def patch_forewatcher():
 
     invoke-interface {v1, v0}, Lcom/tile/rotation2/IFrontTaskCallback;->onFrontTaskChanged(Ljava/lang/String;)V
     :try_end_activity_orientation
-    .catch Landroid/os/RemoteException, :catch_activity_orientation
+    .catch Landroid/os/RemoteException; {:try_start_activity_orientation .. :try_end_activity_orientation} :catch_activity_orientation
 
     :catch_activity_orientation
     :cond_activity_callback_done
@@ -458,7 +458,7 @@ def patch_forewatcher():
 
     invoke-interface {v1, v0}, Lcom/tile/rotation2/IFrontTaskCallback;->onFrontTaskChanged(Ljava/lang/String;)V
     :try_end_task_orientation
-    .catch Landroid/os/RemoteException, :catch_task_orientation
+    .catch Landroid/os/RemoteException; {:try_start_task_orientation .. :try_end_task_orientation} :catch_task_orientation
 
     :catch_task_orientation
     :cond_task_callback_done
