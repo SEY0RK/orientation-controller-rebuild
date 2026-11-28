@@ -1,0 +1,20 @@
+name: Verify 24-kg3
+on:
+  workflow_dispatch:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: curl -L --fail -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.9.3/apktool_2.9.3.jar
+      - run: java -jar apktool.jar d -f input/24kg3.apk -o verify_out
+      - run: bash verify_24kg3.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verify-24kg3
+          path: verify-report.txt
+          retention-days: 30
