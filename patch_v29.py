@@ -261,14 +261,62 @@ def patch_front_task():
     start = text.index(".method public onFrontTaskChanged(Ljava/lang/String;)V")
     end = text.index(".end method", start) + len(".end method")
     new_method = """.method public onFrontTaskChanged(Ljava/lang/String;)V
-    .locals 0
+    .locals 4
 
-    .line 309
+    const-string v0, "@ORIENT@"
+
+    invoke-virtual {p1, v0}, Ljava/lang/String;->startsWith(Ljava/lang/String;)Z
+
+    move-result v0
+
+    if-nez v0, :cond_orientation_message
+
+    return-void
+
+    :cond_orientation_message
+    const/16 v0, 0x8
+
+    invoke-virtual {p1, v0}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+
+    move-result-object p1
+
+    :try_start_parse_orientation
+    invoke-static {p1}, Ljava/lang/Integer;->parseInt(Ljava/lang/String;)I
+
+    move-result p1
+
+    const/4 v0, -0x1
+
+    if-ne p1, v0, :cond_check_user_orientation
+
+    const/4 v0, 0x0
+
+    goto :goto_apply_orientation_state
+
+    :cond_check_user_orientation
+    const/4 v0, 0x2
+
+    if-ne p1, v0, :cond_app_has_orientation
+
+    const/4 v0, 0x0
+
+    goto :goto_apply_orientation_state
+
+    :cond_app_has_orientation
+    const/4 v0, 0x1
+
+    :goto_apply_orientation_state
+    iget-object p1, p0, Lcom/tile/rotation2/RotationService$4;->this$0:Lcom/tile/rotation2/RotationService;
+
+    invoke-virtual {p1, v0}, Lcom/tile/rotation2/RotationService;->setAppRequesting(Z)V
+    :try_end_parse_orientation
+    .catch Ljava/lang/NumberFormatException; {:try_start_parse_orientation .. :try_end_parse_orientation} :catch_bad_orientation
+
+    :catch_bad_orientation
     return-void
 .end method"""
     RS4.write_text(text[:start] + new_method + text[end:], encoding="utf-8")
-    print("PATCH 2 OK: onFrontTaskChanged -> no-op")
-
+    print("PATCH 8 OK: app orientation requests temporarily override manual lock")
 
 def patch_sensor():
     text = RS3.read_text(encoding="utf-8")
@@ -312,6 +360,113 @@ def patch_sensor():
     RS3.write_text(text, encoding="utf-8")
     print("PATCH 4 OK: sensor compares against sp.State instead of pinned -1")
 
+
+
+def patch_forewatcher():
+    fw = ROOT / "com/tile/rotation2/ForeWatcher$1.smali"
+    text = fw.read_text(encoding="utf-8")
+    assert ".method public onActivityRequestedOrientationChanged(II)V" not in text, "activity callback already exists"
+    methods = """
+.method public onActivityRequestedOrientationChanged(II)V
+    .locals 3
+    sget-object v0, Lcom/tile/rotation2/ForeWatcher;->iFrontCallback:Lcom/tile/rotation2/IFrontTaskCallback;
+
+    if-nez v0, :cond_activity_callback_ready
+
+    return-void
+
+    :cond_activity_callback_ready
+    invoke-interface {v0}, Lcom/tile/rotation2/IFrontTaskCallback;->asBinder()Landroid/os/IBinder;
+
+    move-result-object v0
+
+    invoke-interface {v0}, Landroid/os/IBinder;->pingBinder()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_activity_callback_done
+
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string v1, "@ORIENT@"
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v0
+
+    invoke-virtual {v0, p2}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    :try_start_activity_orientation
+    sget-object v1, Lcom/tile/rotation2/ForeWatcher;->iFrontCallback:Lcom/tile/rotation2/IFrontTaskCallback;
+
+    invoke-interface {v1, v0}, Lcom/tile/rotation2/IFrontTaskCallback;->onFrontTaskChanged(Ljava/lang/String;)V
+    :try_end_activity_orientation
+    .catch Landroid/os/RemoteException, :catch_activity_orientation
+
+    :catch_activity_orientation
+    :cond_activity_callback_done
+    return-void
+.end method
+
+.method public onTaskRequestedOrientationChanged(II)V
+    .locals 3
+    sget-object v0, Lcom/tile/rotation2/ForeWatcher;->iFrontCallback:Lcom/tile/rotation2/IFrontTaskCallback;
+
+    if-nez v0, :cond_task_callback_ready
+
+    return-void
+
+    :cond_task_callback_ready
+    invoke-interface {v0}, Lcom/tile/rotation2/IFrontTaskCallback;->asBinder()Landroid/os/IBinder;
+
+    move-result-object v0
+
+    invoke-interface {v0}, Landroid/os/IBinder;->pingBinder()Z
+
+    move-result v0
+
+    if-eqz v0, :cond_task_callback_done
+
+    new-instance v0, Ljava/lang/StringBuilder;
+
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+
+    const-string v1, "@ORIENT@"
+
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+
+    move-result-object v0
+
+    invoke-virtual {v0, p2}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+
+    move-result-object v0
+
+    :try_start_task_orientation
+    sget-object v1, Lcom/tile/rotation2/ForeWatcher;->iFrontCallback:Lcom/tile/rotation2/IFrontTaskCallback;
+
+    invoke-interface {v1, v0}, Lcom/tile/rotation2/IFrontTaskCallback;->onFrontTaskChanged(Ljava/lang/String;)V
+    :try_end_task_orientation
+    .catch Landroid/os/RemoteException, :catch_task_orientation
+
+    :catch_task_orientation
+    :cond_task_callback_done
+    return-void
+.end method
+"""
+    fw.write_text(text.rstrip() + "\n" + methods, encoding="utf-8")
+    print("PATCH 7 OK: ForeWatcher forwards Activity/Task orientation requests")
 
 def patch_receiver():
     text = RS1.read_text(encoding="utf-8")
@@ -384,5 +539,6 @@ def patch_receiver():
 patch_float_window()
 patch_front_task()
 patch_sensor()
+patch_forewatcher()
 patch_receiver()
 print("All orientation patches applied.")
