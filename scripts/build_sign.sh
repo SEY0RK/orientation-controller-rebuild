@@ -5,7 +5,9 @@ BT="$ANDROID_SDK_ROOT/build-tools/34.0.0"
 java -jar apktool.jar b out/smali -o unsigned.apk
 
 printf '%s' "$KS_B64" | base64 -d > keystore.p12
-printf '%s\n' "$KS_PWD" > .kspass
+# apksigner's file: password reader consumes the file; use two separate files.
+printf '%s\n' "$KS_PWD" > .ks_pass
+printf '%s\n' "$KS_PWD" > .key_pass
 echo "keystore bytes: $(stat -c%s keystore.p12)"
 
 "$BT/zipalign" -v -p 4 unsigned.apk aligned.apk
@@ -14,8 +16,8 @@ echo "keystore bytes: $(stat -c%s keystore.p12)"
   --ks keystore.p12 \
   --ks-type PKCS12 \
   --ks-key-alias orientation-controller-release \
-  --ks-pass file:.kspass \
-  --key-pass file:.kspass \
+  --ks-pass file:.ks_pass \
+  --key-pass file:.key_pass \
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
