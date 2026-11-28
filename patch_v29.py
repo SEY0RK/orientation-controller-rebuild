@@ -705,13 +705,11 @@ def patch_diagnostics_and_task_priority():
     print("PRIORITY OK: task-level UNSPECIFIED/USER events no longer release an Activity request")
 
 
-patch_diagnostics_and_task_priority()
-
-
 patch_float_window()
 patch_request_dispatcher()
 patch_front_task()
 patch_sensor()
 patch_forewatcher()
 patch_receiver()
+patch_diagnostics_and_task_priority()
 print("All orientation patches applied.")
