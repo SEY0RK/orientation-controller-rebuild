@@ -41,7 +41,7 @@ def patch_float_window():
     text = RS.read_text(encoding="utf-8")
     field_anchor = ".field private exist:Z\n"
     assert text.count(field_anchor) == 1, "appRequesting field anchor mismatch"
-    text = text.replace(field_anchor, field_anchor + "\n.field private appRequesting:Z\n", 1)
+    text = text.replace(field_anchor, field_anchor + "\n.field private appRequesting:Z\n.field private lockScreen:Z\n", 1)
     # Patch 1
     old = """    .line 294
     iget-object v0, p0, Lcom/tile/rotation2/RotationService;->layoutParams:Landroid/view/WindowManager$LayoutParams;
@@ -51,9 +51,11 @@ def patch_float_window():
     new = """    .line 294
     iget-object v0, p0, Lcom/tile/rotation2/RotationService;->layoutParams:Landroid/view/WindowManager$LayoutParams;
 
-    iget-boolean v3, p0, Lcom/tile/rotation2/RotationService;->appRequesting:Z
+    # Normal overlay must not compete with foreground Activity orientation requests.
+    # user_rotation preserves the manual lock; keyguard alone uses the overlay orientation.
+    iget-boolean v3, p0, Lcom/tile/rotation2/RotationService;->lockScreen:Z
 
-    if-eqz v3, :cond_keep_locked_orientation
+    if-nez v3, :cond_keep_locked_orientation
 
     const/4 p1, -0x1
 
@@ -114,16 +116,40 @@ def patch_float_window():
 .end method
 
 .method public applyLockScreenOrientation()V
-    .locals 1
-    const/4 v0, 0x0
-    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->applyAppRequesting(Z)V
+    .locals 3
+    const/4 v0, 0x1
+    iput-boolean v0, p0, Lcom/tile/rotation2/RotationService;->lockScreen:Z
+
+    iget-object v0, p0, Lcom/tile/rotation2/RotationService;->sp:Landroid/content/SharedPreferences;
+    const-string v1, "State"
+    const/16 v2, 0x63
+    invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences;->getInt(Ljava/lang/String;I)I
+    move-result v0
+
+    const-string v1, "OC-RS"
+    const-string v2, "KEYGUARD_LOCK_ORIENTATION"
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->floatWindow(I)V
     return-void
 .end method
 
 .method public clearLockScreenOrientation()V
-    .locals 1
+    .locals 3
     const/4 v0, 0x0
-    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->applyAppRequesting(Z)V
+    iput-boolean v0, p0, Lcom/tile/rotation2/RotationService;->lockScreen:Z
+
+    iget-object v0, p0, Lcom/tile/rotation2/RotationService;->sp:Landroid/content/SharedPreferences;
+    const-string v1, "State"
+    const/16 v2, 0x63
+    invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences;->getInt(Ljava/lang/String;I)I
+    move-result v0
+
+    const-string v1, "OC-RS"
+    const-string v2, "UNLOCKED_OVERLAY_ORIENTATION_NEUTRAL"
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->floatWindow(I)V
     return-void
 .end method
 
