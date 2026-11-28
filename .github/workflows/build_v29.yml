@@ -1,7 +1,13 @@
-name: Build v29
+name: Build orientation controller (version 24 fix)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'patch_v29.py'
+      - 'scripts_v29/**'
+      - '.github/workflows/build_v29.yml'
 
 jobs:
   build:
@@ -24,6 +30,13 @@ jobs:
       - name: Decompile and patch
         run: bash scripts_v29/decompile_patch.sh
 
+      - name: Inspect overlay lifecycle (diagnostic)
+        run: |
+          echo '=== exist field references in RotationService ==='
+          grep -n -C 5 -- '->exist:Z' out/smali/smali/com/tile/rotation2/RotationService.smali || true
+          echo '=== overlay add/remove/update calls ==='
+          grep -n -C 4 -E 'addView|removeView|updateViewLayout' out/smali/smali/com/tile/rotation2/RotationService.smali || true
+
       - name: Build sign and verify
         env:
           KS_B64: ${{ secrets.OC_KEYSTORE_B64 }}
@@ -33,8 +46,8 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: v29-build
+          name: orientation-controller-v24-fix
           path: |
-            orientation-controller-v29.apk
+            orientation-controller-v24-fix.apk
             verify-report.txt
           retention-days: 30
