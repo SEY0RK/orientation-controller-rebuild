@@ -114,70 +114,55 @@ def patch_float_window():
 .end method
 
 .method public applyLockScreenOrientation()V
-    .locals 3
-    iget-object v0, p0, Lcom/tile/rotation2/RotationService;->sp:Landroid/content/SharedPreferences;
-
-    const-string v1, "State"
-
-    const/16 v2, 0x63
-
-    invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences;->getInt(Ljava/lang/String;I)I
-
-    move-result v0
-
-    const/16 v1, 0x63
-
-    if-ne v0, v1, :cond_0
-
-    const/4 v0, -0x1
-
-    :cond_0
-    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->setLockOverlayOrientation(I)V
-
+    .locals 1
+    const/4 v0, 0x0
+    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->applyAppRequesting(Z)V
     return-void
 .end method
 
 .method public clearLockScreenOrientation()V
     .locals 1
     const/4 v0, 0x0
-
-    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->setAppRequesting(Z)V
-
+    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->applyAppRequesting(Z)V
     return-void
 .end method
 
 .method public setAppRequesting(Z)V
     .locals 3
-    iput-boolean p1, p0, Lcom/tile/rotation2/RotationService;->appRequesting:Z
+    new-instance v0, Landroid/os/Handler;
+    invoke-static {}, Landroid/os/Looper;->getMainLooper()Landroid/os/Looper;
+    move-result-object v1
+    invoke-direct {v0, v1}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
 
-    if-eqz p1, :cond_restore_manual
+    new-instance v1, Lcom/tile/rotation2/RotationService$5;
+    invoke-direct {v1, p0, p1}, Lcom/tile/rotation2/RotationService$5;-><init>(Lcom/tile/rotation2/RotationService;Z)V
+    invoke-virtual {v0, v1}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
+    return-void
+.end method
 
-    const/4 v0, -0x1
-
-    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->setLockOverlayOrientation(I)V
-
+.method public applyAppRequesting(Z)V
+    .locals 3
+    iget-boolean v0, p0, Lcom/tile/rotation2/RotationService;->appRequesting:Z
+    if-ne v0, p1, :cond_apply_request_change
     return-void
 
-    :cond_restore_manual
+    :cond_apply_request_change
+    iput-boolean p1, p0, Lcom/tile/rotation2/RotationService;->appRequesting:Z
+
+    if-eqz p1, :cond_restore_manual_overlay
+
+    # Remove the overlay completely so it cannot remain in orientation arbitration.
+    const/16 v0, 0x63
+    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->floatWindow(I)V
+    return-void
+
+    :cond_restore_manual_overlay
     iget-object v0, p0, Lcom/tile/rotation2/RotationService;->sp:Landroid/content/SharedPreferences;
-
     const-string v1, "State"
-
     const/16 v2, 0x63
-
     invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences;->getInt(Ljava/lang/String;I)I
-
     move-result v0
-
-    const/16 v1, 0x63
-
-    if-ne v0, v1, :cond_apply_manual
-
-    const/4 v0, -0x1
-
-    :cond_apply_manual
-    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->setLockOverlayOrientation(I)V
-
+    invoke-virtual {p0, v0}, Lcom/tile/rotation2/RotationService;->floatWindow(I)V
     return-void
 .end method
 
@@ -251,7 +236,37 @@ def patch_float_window():
     assert text.count(reg_old) == 1, "patch5b: register block count=%d" % text.count(reg_old)
     text = text.replace(reg_old, reg_new, 1)
     RS.write_text(text, encoding="utf-8")
-    print("PATCH 1 OK: floatWindow screenOrientation -> UNSPECIFIED (-1)")
+    print("PATCH 1 OK: floatWindow honors appRequesting state")
+
+def patch_request_dispatcher():
+    dispatcher = ROOT / "com/tile/rotation2/RotationService$5.smali"
+    dispatcher.write_text(""".class Lcom/tile/rotation2/RotationService$5;
+.super Ljava/lang/Object;
+.implements Ljava/lang/Runnable;
+.source "RotationService.java"
+
+.field final synthetic this$0:Lcom/tile/rotation2/RotationService;
+.field private final requested:Z
+
+.method constructor <init>(Lcom/tile/rotation2/RotationService;Z)V
+    .locals 0
+    invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+    iput-object p1, p0, Lcom/tile/rotation2/RotationService$5;->this$0:Lcom/tile/rotation2/RotationService;
+    iput-boolean p2, p0, Lcom/tile/rotation2/RotationService$5;->requested:Z
+    return-void
+.end method
+
+.method public run()V
+    .locals 2
+    iget-object v0, p0, Lcom/tile/rotation2/RotationService$5;->this$0:Lcom/tile/rotation2/RotationService;
+    iget-boolean v1, p0, Lcom/tile/rotation2/RotationService$5;->requested:Z
+    invoke-virtual {v0, v1}, Lcom/tile/rotation2/RotationService;->applyAppRequesting(Z)V
+    return-void
+.end method
+""", encoding="utf-8")
+    print("PATCH 9 OK: app-request window changes are dispatched to the main thread")
+
+
     print("PATCH 3 OK: user_rotation write unconditional")
     print("PATCH 5 OK: added lock-screen orientation helper methods")
 
@@ -537,6 +552,7 @@ def patch_receiver():
 
 
 patch_float_window()
+patch_request_dispatcher()
 patch_front_task()
 patch_sensor()
 patch_forewatcher()
