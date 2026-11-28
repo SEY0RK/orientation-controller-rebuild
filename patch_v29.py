@@ -551,6 +551,163 @@ def patch_receiver():
     print("PATCH 6 OK: SCREEN_OFF applies lock orientation; USER_PRESENT clears it (SCREEN_ON no longer clears)")
 
 
+
+def patch_diagnostics_and_task_priority():
+    # The activity callback is authoritative for entering and leaving an
+    # Activity's explicit orientation request. Task-level notifications can
+    # describe task aggregation/reparenting and must not cancel an active
+    # Activity request merely because the task reports UNSPECIFIED/USER.
+    fw1 = ROOT / "com/tile/rotation2/ForeWatcher$1.smali"
+    fw = fw1.read_text(encoding="utf-8")
+
+    # Add a log at the entry of each callback, including the requested value.
+    for method, label in [
+        ("onActivityRequestedOrientationChanged(II)V", "ACTIVITY_ORIENTATION"),
+        ("onTaskRequestedOrientationChanged(II)V", "TASK_ORIENTATION"),
+    ]:
+        start = fw.index(".method public " + method)
+        body = fw.index("    .locals 3\n", start) + len("    .locals 3\n")
+        log = (
+            '    const-string v0, "OC-FW"\n'
+            '    const-string v1, "' + label + '_CALLBACK"\n'
+            '    invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I\n'
+            '    invoke-static {p2}, Ljava/lang/Integer;->toString(I)Ljava/lang/String;\n'
+            '    move-result-object v1\n'
+            '    invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I\n'
+        )
+        fw = fw[:body] + log + fw[body:]
+
+    # Replace the Task-level callback with positive-only handling.
+    # An explicit task orientation may unlock the overlay (manifest-declared
+    # orientation); release is exclusively driven by the Activity callback.
+    start = fw.index(".method public onTaskRequestedOrientationChanged(II)V")
+    end = fw.index(".end method", start) + len(".end method")
+    task_method = """ .method public onTaskRequestedOrientationChanged(II)V
+    .locals 3
+
+    const/4 v0, -0x1
+    if-ne p2, v0, :cond_task_check_user
+    return-void
+
+    :cond_task_check_user
+    const/4 v0, 0x2
+    if-ne p2, v0, :cond_task_forward
+    return-void
+
+    :cond_task_forward
+    sget-object v0, Lcom/tile/rotation2/ForeWatcher;->iFrontCallback:Lcom/tile/rotation2/IFrontTaskCallback;
+    if-eqz v0, :cond_task_done
+
+    invoke-interface {v0}, Lcom/tile/rotation2/IFrontTaskCallback;->asBinder()Landroid/os/IBinder;
+    move-result-object v0
+    invoke-interface {v0}, Landroid/os/IBinder;->pingBinder()Z
+    move-result v0
+    if-eqz v0, :cond_task_done
+
+    new-instance v0, Ljava/lang/StringBuilder;
+    invoke-direct {v0}, Ljava/lang/StringBuilder;-><init>()V
+    const-string v1, "@ORIENT@"
+    invoke-virtual {v0, v1}, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;
+    move-result-object v0
+    invoke-virtual {v0, p2}, Ljava/lang/StringBuilder;->append(I)Ljava/lang/StringBuilder;
+    move-result-object v0
+    invoke-virtual {v0}, Ljava/lang/StringBuilder;->toString()Ljava/lang/String;
+    move-result-object v0
+
+    :try_start_task_forward
+    sget-object v1, Lcom/tile/rotation2/ForeWatcher;->iFrontCallback:Lcom/tile/rotation2/IFrontTaskCallback;
+    invoke-interface {v1, v0}, Lcom/tile/rotation2/IFrontTaskCallback;->onFrontTaskChanged(Ljava/lang/String;)V
+    :try_end_task_forward
+    .catch Landroid/os/RemoteException; {:try_start_task_forward .. :try_end_task_forward} :catch_task_forward
+
+    :catch_task_forward
+    :cond_task_done
+    return-void
+.end method"""
+    task_method = task_method.replace(" .method", ".method", 1)
+    fw = fw[:start] + task_method + fw[end:]
+    fw1.write_text(fw, encoding="utf-8")
+
+    # Log task listener registration and the sticky-broadcast handoff.
+    fw_main = ROOT / "com/tile/rotation2/ForeWatcher.smali"
+    fm = fw_main.read_text(encoding="utf-8")
+    reg = """    invoke-virtual {p0, v0, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    .line 85
+    sget-object p0, Lcom/tile/rotation2/ForeWatcher;->iActivityManager:Ljava/lang/Object;
+"""
+    reg_new = """    invoke-virtual {p0, v0, v1}, Ljava/lang/reflect/Method;->invoke(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;
+
+    const-string v2, "OC-FW"
+    const-string v3, "TASK_STACK_LISTENER_REGISTERED"
+    invoke-static {v2, v3}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    .line 85
+    sget-object p0, Lcom/tile/rotation2/ForeWatcher;->iActivityManager:Ljava/lang/Object;
+"""
+    assert fm.count(reg) == 1, "ForeWatcher registration anchor mismatch"
+    fm = fm.replace(reg, reg_new, 1)
+    handoff = """    invoke-static {p0}, Lcom/tile/rotation2/ForeWatcher;->sendBinderToAppByStickyBroadcast(Ljava/lang/Object;)V
+
+    .line 88
+"""
+    handoff_new = """    invoke-static {p0}, Lcom/tile/rotation2/ForeWatcher;->sendBinderToAppByStickyBroadcast(Ljava/lang/Object;)V
+
+    const-string v2, "OC-FW"
+    const-string v3, "BINDER_STICKY_BROADCAST_SENT"
+    invoke-static {v2, v3}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    .line 88
+"""
+    assert fm.count(handoff) == 1, "ForeWatcher binder handoff anchor mismatch"
+    fm = fm.replace(handoff, handoff_new, 1)
+    fw_main.write_text(fm, encoding="utf-8")
+
+    # Log receipt of the IPC payload at the app-side Binder stub.
+    rs4 = RS4.read_text(encoding="utf-8")
+    method_start = rs4.index(".method public onFrontTaskChanged(Ljava/lang/String;)V")
+    body = rs4.index("    .locals 4\n", method_start) + len("    .locals 4\n")
+    rs4 = rs4[:body] + (
+        '    const-string v0, "OC-RS"\n'
+        '    invoke-static {v0, p1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I\n'
+    ) + rs4[body:]
+    RS4.write_text(rs4, encoding="utf-8")
+
+    # Log main-thread state application and overlay removal/restoration.
+    rs = RS.read_text(encoding="utf-8")
+    apply_start = rs.index(".method public applyAppRequesting(Z)V")
+    apply_body = rs.index("    .locals 3\n", apply_start) + len("    .locals 3\n")
+    rs = rs[:apply_body] + (
+        '    const-string v0, "OC-RS"\n'
+        '    invoke-static {p1}, Ljava/lang/Boolean;->toString(Z)Ljava/lang/String;\n'
+        '    move-result-object v1\n'
+        '    invoke-static {v0, v1}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I\n'
+    ) + rs[apply_body:]
+
+    remove_anchor = """    if-ne p1, v0, :cond_4
+
+    .line 273
+    iget-boolean p1, p0, Lcom/tile/rotation2/RotationService;->exist:Z
+"""
+    remove_new = """    if-ne p1, v0, :cond_4
+
+    const-string v1, "OC-RS"
+    const-string v2, "REMOVE_OVERLAY_REQUEST"
+    invoke-static {v1, v2}, Landroid/util/Log;->i(Ljava/lang/String;Ljava/lang/String;)I
+
+    .line 273
+    iget-boolean p1, p0, Lcom/tile/rotation2/RotationService;->exist:Z
+"""
+    assert rs.count(remove_anchor) == 1, "floatWindow remove anchor mismatch"
+    rs = rs.replace(remove_anchor, remove_new, 1)
+    RS.write_text(rs, encoding="utf-8")
+    print("DIAGNOSTICS OK: callback, Binder, state and overlay stages logged")
+    print("PRIORITY OK: task-level UNSPECIFIED/USER events no longer release an Activity request")
+
+
+patch_diagnostics_and_task_priority()
+
+
 patch_float_window()
 patch_request_dispatcher()
 patch_front_task()
