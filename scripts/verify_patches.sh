@@ -27,4 +27,12 @@ RS4="verify_out/smali/com/tile/rotation2/RotationService\$4.smali"
   else
     echo "  FAIL: user_rotation write missing!"
   fi
+  echo
+  echo "=== Confirm user_rotation write is NOT gated by modifySet ==="
+  FW=$(awk '/\.method public floatWindow/,/\.end method/' "$RS")
+  if echo "$FW" | grep -q 'iget-boolean.*modifySet'; then
+    echo "  FAIL: modifySet gate still present in floatWindow"
+  else
+    echo "  OK: no modifySet gate in floatWindow"
+  fi
 } | tee verify-report.txt
