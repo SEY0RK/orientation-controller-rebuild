@@ -37,6 +37,22 @@ jobs:
           echo '=== overlay add/remove/update calls ==='
           grep -n -C 4 -E 'addView|removeView|updateViewLayout' out/smali/smali/com/tile/rotation2/RotationService.smali || true
 
+      - name: Export smali diagnostics
+        run: |
+          mkdir -p diagnostics
+          cp out/smali/smali/com/tile/rotation2/RotationService.smali diagnostics/
+          cp out/smali/smali/com/tile/rotation2/RotationService\\$1.smali diagnostics/
+          cp out/smali/smali/com/tile/rotation2/RotationService\\$3.smali diagnostics/
+          cp out/smali/smali/com/tile/rotation2/RotationService\\$4.smali diagnostics/
+          cp out/smali/apktool.yml diagnostics/
+
+      - name: Upload smali diagnostics
+        uses: actions/upload-artifact@v4
+        with:
+          name: orientation-controller-smali-diagnostics
+          path: diagnostics/
+          retention-days: 7
+
       - name: Build sign and verify
         env:
           KS_B64: ${{ secrets.OC_KEYSTORE_B64 }}
