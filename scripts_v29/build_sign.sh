@@ -21,21 +21,21 @@ echo "keystore bytes: $(stat -c%s keystore.p12)"
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
-  --out orientation-controller-v29.apk \
+  --out orientation-controller-v24-fix.apk \
   aligned.apk
 
 {
   echo "=== apksigner verify (must show PASSED / Verified) ==="
-  "$BT/apksigner" verify --verbose --print-certs orientation-controller-v29.apk
+  "$BT/apksigner" verify --verbose --print-certs orientation-controller-v24-fix.apk
   echo "=== APK SHA-256 ==="
-  sha256sum orientation-controller-v29.apk
+  sha256sum orientation-controller-v24-fix.apk
   echo "=== Package / Version ==="
-  "$BT/aapt" dump badging orientation-controller-v29.apk | grep -E "package:|sdkVersion:|targetSdkVersion:"
+  "$BT/aapt" dump badging orientation-controller-v24-fix.apk | grep -E "package:|sdkVersion:|targetSdkVersion:"
 } | tee verify-report.txt
 
 # Fail the build if the signing certificate digest does not match the pinned value.
 EXPECT="E78BCCFEA045A9234A6781F059302D2C9EA9CF264AB185015866C9A238F918D0"
-ACTUAL_RAW=$("$BT/apksigner" verify --print-certs orientation-controller-v29.apk | grep -i 'certificate SHA-256' | head -1 | sed 's/.*: //')
+ACTUAL_RAW=$("$BT/apksigner" verify --print-certs orientation-controller-v24-fix.apk | grep -i 'certificate SHA-256' | head -1 | sed 's/.*: //')
 ACTUAL=$(echo "$ACTUAL_RAW" | tr -d ':' | tr 'a-f' 'A-F')
 if [ "$ACTUAL" != "$EXPECT" ]; then
   echo "SIGNATURE MISMATCH! expected=$EXPECT actual=$ACTUAL (raw=$ACTUAL_RAW)"
