@@ -34,10 +34,11 @@ echo "keystore bytes: $(stat -c%s keystore.p12)"
 } | tee verify-report.txt
 
 # Fail the build if the signing certificate digest does not match the pinned value.
-EXPECT="E7:8B:CC:FE:A0:45:A9:23:4A:67:81:F0:59:30:2D:2C:9E:A9:CF:26:4A:B1:85:01:58:66:C9:A2:38:F9:18:D0"
-ACTUAL=$("$BT/apksigner" verify --print-certs orientation-controller-v25.apk | grep -i 'SHA-256' | head -1 | sed 's/.*: //')
+EXPECT="E78BCCFEA045A9234A6781F059302D2C9EA9CF264AB185015866C9A238F918D0"
+ACTUAL_RAW=$("$BT/apksigner" verify --print-certs orientation-controller-v25.apk | grep -i 'certificate SHA-256' | head -1 | sed 's/.*: //')
+ACTUAL=$(echo "$ACTUAL_RAW" | tr -d ':' | tr 'a-f' 'A-F')
 if [ "$ACTUAL" != "$EXPECT" ]; then
-  echo "SIGNATURE MISMATCH! expected=$EXPECT actual=$ACTUAL"
+  echo "SIGNATURE MISMATCH! expected=$EXPECT actual=$ACTUAL (raw=$ACTUAL_RAW)"
   exit 1
 fi
-echo "SIGNATURE PIN VERIFIED"
+echo "SIGNATURE PIN VERIFIED: $ACTUAL"
