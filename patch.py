@@ -16,7 +16,16 @@ Patch 2 (RotationService$4.onFrontTaskChanged):
   per-app values on every foreground task change, losing the manual lock.
   Make the callback a no-op: foreground switching never touches State.
 
-Both patches are minimal and preserve all other original functionality.
+Patch 3 (RotationService.floatWindow):
+  The user_rotation write is currently gated behind the "modifySet" toggle,
+  which defaults to false.  With patch 1 removing the overlay window's
+  fixed orientation request, a user with modifySet=false would lose the
+  manual lock entirely.  Make the user_rotation write unconditional so the
+  suggestion button always establishes a real global lock.  WRITE_SETTINGS
+  is granted by the bundled Shizuku starter.sh; if it is ever unavailable,
+  the existing SecurityException catch keeps the app from crashing.
+
+All three patches are minimal and preserve all other original functionality.
 """
 import sys, pathlib
 
@@ -38,8 +47,30 @@ def patch_float_window(path):
     iput p1, v0, Landroid/view/WindowManager$LayoutParams;->screenOrientation:I
 """
     assert text.count(old) == 1, "floatWindow: expected exactly 1 screenOrientation write, found %d" % text.count(old)
-    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    text = text.replace(old, new, 1)
+
+    # Patch 3: make user_rotation write unconditional by dropping the
+    # "if (modifySet) ..." guard. In smali this is the first `if-eqz v0, :cond_2`
+    # in floatWindow, reached right after reading the modifySet field.
+    guard = """    iget-boolean v0, p0, Lcom/tile/rotation2/RotationService;->modifySet:Z
+
+    const/16 v1, 0x8
+
+    const/4 v2, 0x1
+
+    if-eqz v0, :cond_2
+"""
+    unguarded = """    const/16 v1, 0x8
+
+    const/4 v2, 0x1
+
+    nop
+"""
+    assert text.count(guard) == 1, "floatWindow: expected exactly 1 modifySet guard, found %d" % text.count(guard)
+    text = text.replace(guard, unguarded, 1)
+    path.write_text(text, encoding="utf-8")
     print("PATCH 1 OK: floatWindow screenOrientation -> UNSPECIFIED (-1)")
+    print("PATCH 3 OK: floatWindow user_rotation write no longer gated by modifySet")
 
 
 def patch_front_task(path):
