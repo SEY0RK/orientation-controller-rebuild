@@ -1,0 +1,53 @@
+name: Analyze v23
+
+on:
+  workflow_dispatch:
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download apktool
+        run: |
+          curl -L -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.9.3/apktool_2.9.3.jar
+          java -jar apktool.jar --version
+
+      - name: Decompile with apktool
+        run: |
+          java -jar apktool.jar d -f input/original-v23.apk -o out/smali
+          echo "=== AndroidManifest ==="
+          cat out/smali/AndroidManifest.xml
+
+      - name: Download jadx
+        continue-on-error: true
+        run: |
+          curl -L -o jadx.zip https://github.com/skylot/jadx/releases/download/v1.4.7/jadx-1.4.7.zip
+          unzip -q jadx.zip -d jadx
+          chmod +x jadx/bin/jadx
+
+      - name: Decompile with jadx
+        continue-on-error: true
+        run: |
+          jadx/bin/jadx -d out/java --no-res input/original-v23.apk
+
+      - name: List key sources
+        run: |
+          echo "=== smali files ==="
+          find out/smali -name '*.smali' | sort
+          echo "=== java files ==="
+          find out/java -name '*.java' | sort | head -50
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: v23-analysis
+          path: out/
+          retention-days: 7
