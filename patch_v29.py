@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply minimal smali patches to Orientation Controller v23 -> v26.
+"""Apply minimal smali patches to Orientation Controller v23 with lock-screen/foreground fixes.
 
 Carries forward the v25 fixes and adds two regression fixes:
 
@@ -284,7 +284,7 @@ def patch_receiver():
 
     move-result v1
 
-    if-nez v1, :cond_not_unlock
+    if-eqz v1, :cond_not_unlock
 
     iget-object v1, p0, Lcom/tile/rotation2/RotationService$1;->this$0:Lcom/tile/rotation2/RotationService;
 
@@ -303,4 +303,4 @@ patch_float_window()
 patch_front_task()
 patch_sensor()
 patch_receiver()
-print("All v26 patches applied.")
+print("All orientation patches applied.")
