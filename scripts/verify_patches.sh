@@ -9,9 +9,9 @@ RS4='verify_out/smali/com/tile/rotation2/RotationService$4.smali'
   echo "=== PATCH 2: onFrontTaskChanged no-op ==="
   awk '/\.method public onFrontTaskChanged/,/\.end method/' "$RS4"
   echo
-  echo "=== PATCH 3: no modifySet gate in floatWindow ==="
+  echo "=== PATCH 3: no modifySet field reference in floatWindow ==="
   FW=$(awk '/\.method public floatWindow/,/\.end method/' "$RS")
-  if echo "$FW" | grep -q 'iget-boolean'; then echo "  FAIL: modifySet gate present"; else echo "  OK: no modifySet gate"; fi
+  if echo "$FW" | grep -q 'RotationService;->modifySet'; then echo "  FAIL: modifySet field still referenced in floatWindow"; else echo "  OK: no modifySet field reference in floatWindow"; fi
   echo
   echo "=== user_rotation write preserved ==="
   if echo "$FW" | grep -q 'user_rotation'; then echo "  OK: user_rotation present"; else echo "  FAIL: missing"; fi
