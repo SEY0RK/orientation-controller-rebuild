@@ -918,6 +918,10 @@ def patch_direction_arbitration():
     const/16 v1, 0x8
     if-eq v0, v1, :cond_sensor_landscape
     const/4 v1, 0x1
+    if-ne v0, v1, :cond_check_reverse_portrait
+    goto :cond_portrait_lock
+    :cond_check_reverse_portrait
+    const/16 v1, 0x9
     if-ne v0, v1, :cond_return_state
     goto :cond_portrait_lock
 
@@ -999,14 +1003,19 @@ def patch_direction_arbitration():
 .end method
 
 .method public postAppOrientation(IILjava/lang/String;Z)V
-    .locals 3
+    .locals 7
     new-instance v0, Landroid/os/Handler;
     invoke-static {}, Landroid/os/Looper;->getMainLooper()Landroid/os/Looper;
     move-result-object v1
     invoke-direct {v0, v1}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
 
     new-instance v1, Lcom/tile/rotation2/RotationService$5;
-    invoke-direct {v1, p0, p1, p2, p3, p4}, Lcom/tile/rotation2/RotationService$5;-><init>(Lcom/tile/rotation2/RotationService;IILjava/lang/String;Z)V
+    move-object v2, p0
+    move v3, p1
+    move v4, p2
+    move-object v5, p3
+    move v6, p4
+    invoke-direct/range {v1 .. v6}, Lcom/tile/rotation2/RotationService$5;-><init>(Lcom/tile/rotation2/RotationService;IILjava/lang/String;Z)V
     invoke-virtual {v0, v1}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
     return-void
 .end method
@@ -1217,14 +1226,18 @@ def patch_direction_dispatcher():
 .end method
 
 .method public dispatchOrientationToMain(IILjava/lang/String;Z)V
-    .locals 3
+    .locals 7
     new-instance v0, Landroid/os/Handler;
     invoke-static {}, Landroid/os/Looper;->getMainLooper()Landroid/os/Looper;
     move-result-object v1
     invoke-direct {v0, v1}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
     new-instance v1, Lcom/tile/rotation2/RotationService$5;
     iget-object v2, p0, Lcom/tile/rotation2/RotationService$4;->this$0:Lcom/tile/rotation2/RotationService;
-    invoke-direct {v1, v2, p1, p2, p3, p4}, Lcom/tile/rotation2/RotationService$5;-><init>(Lcom/tile/rotation2/RotationService;IILjava/lang/String;Z)V
+    move v3, p1
+    move v4, p2
+    move-object v5, p3
+    move v6, p4
+    invoke-direct/range {v1 .. v6}, Lcom/tile/rotation2/RotationService$5;-><init>(Lcom/tile/rotation2/RotationService;IILjava/lang/String;Z)V
     invoke-virtual {v0, v1}, Landroid/os/Handler;->post(Ljava/lang/Runnable;)Z
     return-void
 .end method"""
