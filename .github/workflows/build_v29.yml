@@ -46,6 +46,10 @@ jobs:
           cp 'out/smali/smali/com/tile/rotation2/RotationService$4.smali' diagnostics/
           cp 'out/smali/smali/com/tile/rotation2/ForeWatcher.smali' diagnostics/
           cp 'out/smali/smali/com/tile/rotation2/ForeWatcher$1.smali' diagnostics/
+          cp 'out/smali/smali/com/tile/rotation2/RotationService$5.smali' diagnostics/
+          cp out/smali/AndroidManifest.xml diagnostics/
+          mkdir -p diagnostics/res-layout
+          cp -a out/smali/res/layout/. diagnostics/res-layout/
           cp out/smali/apktool.yml diagnostics/
 
       - name: Upload smali diagnostics
