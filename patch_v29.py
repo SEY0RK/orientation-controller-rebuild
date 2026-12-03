@@ -1065,6 +1065,12 @@ def patch_direction_arbitration():
     :cond_request_not_horizontal
     const/4 v0, 0x0
     iput-boolean v0, p0, Lcom/tile/rotation2/RotationService;->suppressed:Z
+    const/4 v1, -0x1
+    iput v1, p0, Lcom/tile/rotation2/RotationService;->lastPromptTaskId:I
+    const/16 v1, -0x64
+    iput v1, p0, Lcom/tile/rotation2/RotationService;->lastPromptOrientation:I
+    const/4 v1, 0x0
+    iput-object v1, p0, Lcom/tile/rotation2/RotationService;->lastPromptActivity:Ljava/lang/String;
     iget-boolean v0, p0, Lcom/tile/rotation2/RotationService;->promptForApp:Z
     if-eqz v0, :cond_apply_policy
     invoke-virtual {p0}, Lcom/tile/rotation2/RotationService;->hideSuggest()V
