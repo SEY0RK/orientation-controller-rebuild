@@ -1,0 +1,53 @@
+name: Build orientation arbitration candidates
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - tag: a
+            val: "11"
+            vname: "24-a"
+          - tag: b
+            val: "6"
+            vname: "24-b"
+          - tag: c
+            val: "0"
+            vname: "24-c"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android build-tools
+        run: bash scripts_24kg16/install_sdk.sh
+
+      - name: Download apktool
+        run: bash scripts_24kg16/get_apktool.sh
+
+      - name: Build candidate
+        env:
+          TAG: ${{ matrix.tag }}
+          VAL: ${{ matrix.val }}
+          VNAME: ${{ matrix.vname }}
+          KS_B64: ${{ secrets.OC_KEYSTORE_B64 }}
+          KS_PWD: ${{ secrets.OC_KEYSTORE_PASSWORD }}
+        run: bash scripts_arb/build_one.sh
+
+      - name: Upload candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: candidate-${{ matrix.vname }}
+          path: |
+            orientation-controller-${{ matrix.vname }}.apk
+            verify-report-${{ matrix.tag }}.txt
+          retention-days: 30
