@@ -21,6 +21,7 @@ RS = ROOT / "com/tile/rotation2/RotationService.smali"
 RS1 = ROOT / "com/tile/rotation2/RotationService$1.smali"
 RS3 = ROOT / "com/tile/rotation2/RotationService$3.smali"
 RS4 = ROOT / "com/tile/rotation2/RotationService$4.smali"
+FW1 = ROOT / "com/tile/rotation2/ForeWatcher$1.smali"
 
 
 def patch_float_window():
@@ -540,6 +541,112 @@ def patch_receiver():
     print("PATCH B OK: SCREEN_OFF and SCREEN_ON both apply lock orientation; USER_PRESENT clears")
 
 
+
+def patch_fore_watcher_orientation_lifecycle():
+    """Forward end-of-fullscreen orientation changes over the existing Binder callback.
+
+    ForeWatcher currently overrides only onTaskMovedToFront(), so orientation
+    changes within the same Activity (the usual fullscreen toggle path) are
+    invisible to RotationService. The platform TaskStackListener already exposes
+    both callbacks; forward portrait/unspecified requests as a release signal.
+    Landscape-specific requests deliberately do not clear manual takeover.
+    """
+    text = FW1.read_text(encoding="utf-8")
+    assert text.count(".super Landroid/app/TaskStackListener;") == 1, "ForeWatcher listener class"
+
+    helper = """
+.method private notifyOrientationReleased()V
+    .locals 2
+    sget-object v0, Lcom/tile/rotation2/ForeWatcher;->iFrontCallback:Lcom/tile/rotation2/IFrontTaskCallback;
+
+    if-eqz v0, :cond_done
+
+    invoke-interface {v0}, Lcom/tile/rotation2/IFrontTaskCallback;->asBinder()Landroid/os/IBinder;
+
+    move-result-object v1
+
+    invoke-interface {v1}, Landroid/os/IBinder;->pingBinder()Z
+
+    move-result v1
+
+    if-eqz v1, :cond_done
+
+    const-string v1, "__orientation_request_released__"
+
+    invoke-interface {v0, v1}, Lcom/tile/rotation2/IFrontTaskCallback;->onFrontTaskChanged(Ljava/lang/String;)V
+
+    :cond_done
+    return-void
+.end method
+
+.method public onActivityRequestedOrientationChanged(II)V
+    .locals 1
+    # Release manual takeover when the app leaves landscape fullscreen:
+    # UNSPECIFIED(-1), PORTRAIT(1), SENSOR_PORTRAIT(7),
+    # REVERSE_PORTRAIT(9), USER_PORTRAIT(12).
+    const/4 v0, -0x1
+
+    if-eq p2, v0, :cond_release_activity
+
+    const/4 v0, 0x1
+
+    if-eq p2, v0, :cond_release_activity
+
+    const/16 v0, 0x7
+
+    if-eq p2, v0, :cond_release_activity
+
+    const/16 v0, 0x9
+
+    if-eq p2, v0, :cond_release_activity
+
+    const/16 v0, 0xc
+
+    if-ne p2, v0, :cond_done_activity
+
+    :cond_release_activity
+    invoke-direct {p0}, Lcom/tile/rotation2/ForeWatcher$1;->notifyOrientationReleased()V
+
+    :cond_done_activity
+    return-void
+.end method
+
+.method public onTaskRequestedOrientationChanged(II)V
+    .locals 1
+    const/4 v0, -0x1
+
+    if-eq p2, v0, :cond_release_task
+
+    const/4 v0, 0x1
+
+    if-eq p2, v0, :cond_release_task
+
+    const/16 v0, 0x7
+
+    if-eq p2, v0, :cond_release_task
+
+    const/16 v0, 0x9
+
+    if-eq p2, v0, :cond_release_task
+
+    const/16 v0, 0xc
+
+    if-ne p2, v0, :cond_done_task
+
+    :cond_release_task
+    invoke-direct {p0}, Lcom/tile/rotation2/ForeWatcher$1;->notifyOrientationReleased()V
+
+    :cond_done_task
+    return-void
+.end method
+"""
+    assert "onActivityRequestedOrientationChanged(II)V" not in text, "activity callback already exists"
+    assert "onTaskRequestedOrientationChanged(II)V" not in text, "task callback already exists"
+    text = text.rstrip() + "\n\n" + helper
+    FW1.write_text(text, encoding="utf-8")
+    print("PATCH E OK: same-Activity orientation release is forwarded to RotationService")
+
+
 def patch_click():
     text = RS.read_text(encoding="utf-8")
     head = """.method synthetic lambda$showSuggest$1$com-tile-rotation2-RotationService([ZILandroid/view/View;)V
@@ -628,6 +735,7 @@ patch_float_window()
 patch_front_task()
 patch_sensor()
 patch_receiver()
+patch_fore_watcher_orientation_lifecycle()
 patch_click()
 write_recover_runnable()
 print("All fresh v24 patches applied.")
