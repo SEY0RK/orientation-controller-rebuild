@@ -2,6 +2,12 @@ name: Build orientation controller (24-kg7 lockscreen fix)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'patch_v24kg7.py'
+      - 'scripts_24kg7/**'
+      - '.github/workflows/build_24kg7.yml'
 
 jobs:
   build:
