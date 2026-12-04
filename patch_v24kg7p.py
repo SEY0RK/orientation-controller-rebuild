@@ -592,7 +592,7 @@ def patch_service_polling():
     return-void
 .end method
 
-.method private readTopRequestedOrientation()Ljava/lang/String;
+.method public readTopRequestedOrientation()Ljava/lang/String;
     .locals 8
     const/4 v0, 0x3
 
@@ -844,6 +844,27 @@ def write_recover_runnable():
     print("NEW CLASS OK: RotationService$Recover runnable")
 
 
+
+def verify_no_private_virtual_call():
+    """Guard: ART rejects the whole class if invoke-virtual targets a private
+    method in the same class (VerifyError -> repeated service crashes)."""
+    import re
+    text = RS.read_text(encoding="utf-8")
+    private = set(re.findall(r"^\.method private (\w+\([^)]*\)[^$]*)$", text, re.M))
+    # normalise: name only
+    private_names = {m.split("(")[0] for m in private}
+    bad = []
+    for line_no, line in enumerate(text.splitlines(), 1):
+        m = re.search(r"invoke-(?:virtual|super|interface).*?RotationService;->(\w+)\(", line)
+        if m and m.group(1) in private_names:
+            bad.append((line_no, line.strip()))
+    if bad:
+        for n, l in bad:
+            print("VERIFY FAIL line %d: %s" % (n, l))
+        raise SystemExit("VerifyError guard: private method invoked as virtual")
+    print("VERIFY OK: no private method called via invoke-virtual")
+
+
 patch_float_window()
 patch_front_task()
 patch_sensor()
@@ -851,4 +872,5 @@ patch_receiver()
 patch_click()
 write_recover_runnable()
 patch_service_polling()
+verify_no_private_virtual_call()
 print("KG7-596f5e4 base + orientation-release polling applied.")
