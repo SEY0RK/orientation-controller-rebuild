@@ -51,29 +51,30 @@ def patch_float_window():
     new = """    .line 294
     iget-object v0, p0, Lcom/tile/rotation2/RotationService;->layoutParams:Landroid/view/WindowManager$LayoutParams;
 
-    # Portrait lock (SCREEN_ORIENTATION_PORTRAIT / REVERSE_PORTRAIT):
-    # leave the overlay neutral so every foreground app request is allowed.
-    # Once the app releases its request, the existing user_rotation lock
-    # restores the user's portrait preference automatically.
+    # Portrait lock (1 / 9): stay neutral ONLY while no manual suggestion has
+    # been tapped. This keeps the accepted pass-through for video fullscreen.
+    # Once the user taps a rotation suggestion (forcedByUser == true), honour
+    # the chosen orientation so the rotation and the bubble position take
+    # effect. The internal poll clears forcedByUser on fullscreen exit.
     const/4 v1, 0x1
 
-    if-eq p1, v1, :cond_portrait_unrestricted
+    if-eq p1, v1, :cond_manual_check
 
     const/16 v1, 0x9
 
-    if-ne p1, v1, :cond_existing_kg7_policy
+    if-ne p1, v1, :cond_manual_check
 
-    :cond_portrait_unrestricted
-    const/4 p1, -0x1
+    goto :cond_neutral
 
-    goto :cond_keep
-
-    # Preserve KG7's original landscape-lock arbitration exactly.
-    :cond_existing_kg7_policy
+    :cond_manual_check
     iget-boolean v1, p0, Lcom/tile/rotation2/RotationService;->forcedByUser:Z
 
-    if-nez v1, :cond_keep
+    if-nez v1, :cond_neutral
 
+    # manual override active: keep p1 (the suggested orientation)
+    goto :cond_keep
+
+    :cond_neutral
     const/4 p1, -0x1
 
     :cond_keep
