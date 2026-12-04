@@ -51,32 +51,16 @@ def patch_float_window():
     new = """    .line 294
     iget-object v0, p0, Lcom/tile/rotation2/RotationService;->layoutParams:Landroid/view/WindowManager$LayoutParams;
 
-    # Portrait lock (SCREEN_ORIENTATION_PORTRAIT / REVERSE_PORTRAIT):
-    # leave the overlay neutral so every foreground app request is allowed.
-    # Once the app releases its request, the existing user_rotation lock
-    # restores the user's portrait preference automatically.
-    const/4 v1, 0x1
-
-    if-eq p1, v1, :cond_portrait_unrestricted
-
-    const/16 v1, 0x9
-
-    if-ne p1, v1, :cond_existing_kg7_policy
-
-    :cond_portrait_unrestricted
-    const/4 p1, -0x1
-
-    goto :cond_keep
-
-    # Preserve KG7's original landscape-lock arbitration exactly.
-    :cond_existing_kg7_policy
+    # Keep automatic app-orientation pass-through when there is no manual
+    # suggestion override. Once the user taps a suggestion, honor the chosen
+    # orientation even when that choice is portrait/reverse-portrait.
     iget-boolean v1, p0, Lcom/tile/rotation2/RotationService;->forcedByUser:Z
 
-    if-nez v1, :cond_keep
+    if-nez v1, :cond_manual_orientation_kg7
 
     const/4 p1, -0x1
 
-    :cond_keep
+    :cond_manual_orientation_kg7
     iput p1, v0, Landroid/view/WindowManager$LayoutParams;->screenOrientation:I
 """
     assert text.count(old) == 1, "screenOrientation block"
@@ -291,6 +275,50 @@ def patch_float_window():
     return-void
 .end method
 
+.method public getCurrentDisplayOrientation()I
+    .locals 2
+    iget-object v0, p0, Lcom/tile/rotation2/RotationService;->wm:Landroid/view/WindowManager;
+
+    invoke-interface {v0}, Landroid/view/WindowManager;->getDefaultDisplay()Landroid/view/Display;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/view/Display;->getRotation()I
+
+    move-result v0
+
+    # Surface.ROTATION_0 -> portrait; ROTATION_90 -> landscape;
+    # ROTATION_180 -> reverse portrait; ROTATION_270 -> reverse landscape.
+    if-eqz v0, :cond_display_rotation_0
+
+    const/4 v1, 0x1
+
+    if-eq v0, v1, :cond_display_rotation_90
+
+    const/4 v1, 0x2
+
+    if-eq v0, v1, :cond_display_rotation_180
+
+    const/16 v0, 0x8
+
+    return v0
+
+    :cond_display_rotation_0
+    const/4 v0, 0x1
+
+    return v0
+
+    :cond_display_rotation_90
+    const/4 v0, 0x0
+
+    return v0
+
+    :cond_display_rotation_180
+    const/16 v0, 0x9
+
+    return v0
+.end method
+
 .method public tryRecoverOnSensor()V
     .locals 1
     iget-boolean v0, p0, Lcom/tile/rotation2/RotationService;->needRecover:Z
@@ -403,17 +431,12 @@ def patch_sensor():
 
     move-result p1
 
+    # Compare the sensor suggestion with the orientation actually displayed,
+    # not the user's base State. An app may have temporarily auto-rotated the
+    # display (for example, video fullscreen) while the base lock stays portrait.
     iget-object v0, p0, Lcom/tile/rotation2/RotationService$3;->this$0:Lcom/tile/rotation2/RotationService;
 
-    invoke-static {v0}, Lcom/tile/rotation2/RotationService;->access$100(Lcom/tile/rotation2/RotationService;)Landroid/content/SharedPreferences;
-
-    move-result-object v0
-
-    const-string v1, "State"
-
-    const/16 v2, 0x63
-
-    invoke-interface {v0, v1, v2}, Landroid/content/SharedPreferences;->getInt(Ljava/lang/String;I)I
+    invoke-virtual {v0}, Lcom/tile/rotation2/RotationService;->getCurrentDisplayOrientation()I
 
     move-result v0
 
