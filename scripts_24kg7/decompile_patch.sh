@@ -12,3 +12,10 @@ grep -RIlE 'ForeWatcher|TaskStackListener|onFrontTaskChanged|registerTaskStackLi
   echo "--- $f"
   grep -nE 'ForeWatcher|TaskStackListener|onFrontTaskChanged|onActivityRequestedOrientationChanged|onTaskRequestedOrientationChanged|registerTaskStackListener|onTaskStackChanged' "$f" | head -100
 done
+
+echo "=== DUMP ForeWatcher listener ==="
+sed -n '1,180p' 'out/smali/smali/com/tile/rotation2/ForeWatcher$1.smali'
+echo "=== DUMP RotationService callback ==="
+cat 'out/smali/smali/com/tile/rotation2/RotationService$4.smali'
+echo "=== DUMP binder callback interface ==="
+sed -n '1,100p' out/smali/smali/com/tile/rotation2/IFrontTaskCallback.smali
