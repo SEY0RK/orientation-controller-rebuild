@@ -22,6 +22,7 @@ RS1 = ROOT / "com/tile/rotation2/RotationService$1.smali"
 RS3 = ROOT / "com/tile/rotation2/RotationService$3.smali"
 RS4 = ROOT / "com/tile/rotation2/RotationService$4.smali"
 FW1 = ROOT / "com/tile/rotation2/ForeWatcher$1.smali"
+FW = ROOT / "com/tile/rotation2/ForeWatcher.smali"
 
 
 def patch_float_window():
@@ -723,6 +724,387 @@ def patch_fore_watcher_orientation_lifecycle():
         FW1.write_text(text, encoding="utf-8")
         print("PATCH E OK: ForeWatcher orientation lifecycle callbacks added")
 
+def write_fore_watcher_poll_runnable():
+    src = """
+.class public final Lcom/tile/rotation2/ForeWatcher$OrientationPoll;
+.super Ljava/lang/Object;
+.source "ForeWatcher.java"
+
+# interfaces
+.implements Ljava/lang/Runnable;
+
+
+# direct methods
+.method public constructor <init>()V
+.locals 0
+invoke-direct {p0}, Ljava/lang/Object;-><init>()V
+return-void
+.end method
+
+
+# virtual methods
+.method public run()V
+.locals 3
+invoke-static {}, Lcom/tile/rotation2/ForeWatcher;->checkTopOrientationAndNotify()V
+sget-object v0, Lcom/tile/rotation2/ForeWatcher;->pollHandler:Landroid/os/Handler;
+if-eqz v0, :cond_ret
+const-wide/16 v1, 0x2bc
+invoke-virtual {v0, p0, v1, v2}, Landroid/os/Handler;->postDelayed(Ljava/lang/Runnable;J)Z
+:cond_ret
+return-void
+.end method
+"""
+      p = ROOT / "com/tile/rotation2/ForeWatcher$OrientationPoll.smali"
+      p.write_text(src, encoding="utf-8")
+      print("NEW CLASS OK: ForeWatcher$OrientationPoll runnable")
+
+def patch_fore_watcher_polling():
+    text = FW.read_text(encoding="utf-8")
+    fa = ".field public static intent:Landroid/content/Intent;\n"
+    assert text.count(fa) == 1, "ForeWatcher intent field anchor"
+    text = text.replace(fa, fa + """.field public static lastLandscapeSeen:Z
+.field public static pollHandler:Landroid/os/Handler;
+.field public static pollRunnable:Ljava/lang/Runnable;
+""")
+    la = "    invoke-static {}, Landroid/os/Looper;->loop()V\n"
+    assert text.count(la) == 1, "ForeWatcher Looper.loop anchor"
+    text = text.replace(la, "    invoke-static {}, Lcom/tile/rotation2/ForeWatcher;->startOrientationPoll()V\n\n" + la)
+    methods = """
+.method public static startOrientationPoll()V
+.locals 4
+
+invoke-static {}, Landroid/os/Looper;->myLooper()Landroid/os/Looper;
+
+move-result-object v1
+
+if-eqz v1, :cond_ret
+
+new-instance v0, Landroid/os/Handler;
+
+invoke-direct {v0, v1}, Landroid/os/Handler;-><init>(Landroid/os/Looper;)V
+
+sput-object v0, Lcom/tile/rotation2/ForeWatcher;->pollHandler:Landroid/os/Handler;
+
+new-instance v1, Lcom/tile/rotation2/ForeWatcher$OrientationPoll;
+
+invoke-direct {v1}, Lcom/tile/rotation2/ForeWatcher$OrientationPoll;-><init>()V
+
+sput-object v1, Lcom/tile/rotation2/ForeWatcher;->pollRunnable:Ljava/lang/Runnable;
+
+const-wide/16 v2, 0x2bc
+
+invoke-virtual {v0, v1, v2, v3}, Landroid/os/Handler;->postDelayed(Ljava/lang/Runnable;J)Z
+
+:cond_ret
+return-void
+.end method
+
+.method public static notifyOrientationReleasedStatic()V
+.locals 2
+
+sget-object v0, Lcom/tile/rotation2/ForeWatcher;->iFrontCallback:Lcom/tile/rotation2/IFrontTaskCallback;
+
+if-eqz v0, :cond_ret
+
+invoke-interface {v0}, Lcom/tile/rotation2/IFrontTaskCallback;->asBinder()Landroid/os/IBinder;
+
+move-result-object v1
+
+if-eqz v1, :cond_ret
+
+invoke-interface {v1}, Landroid/os/IBinder;->pingBinder()Z
+
+move-result v1
+
+if-eqz v1, :cond_ret
+
+:try_start_0
+const-string v1, "__orientation_request_released__"
+
+invoke-interface {v0, v1}, Lcom/tile/rotation2/IFrontTaskCallback;->onFrontTaskChanged(Ljava/lang/String;)V
+:try_end_0
+.catch Landroid/os/RemoteException; {:try_start_0 .. :try_end_0} :catch_0
+
+goto :cond_ret
+
+:catch_0
+move-exception v0
+
+:cond_ret
+return-void
+.end method
+
+.method public static readTopRequestedOrientation()Ljava/lang/String;
+.locals 7
+
+const/4 v0, 0x0
+
+const/4 v1, 0x0
+
+const/4 v5, 0x0
+
+:try_start_0
+invoke-static {}, Ljava/lang/Runtime;->getRuntime()Ljava/lang/Runtime;
+
+move-result-object v2
+
+const/4 v3, 0x3
+
+new-array v3, v3, [Ljava/lang/String;
+
+const/4 v4, 0x0
+
+const-string v6, "dumpsys"
+
+aput-object v6, v3, v4
+
+const/4 v4, 0x1
+
+const-string v6, "activity"
+
+aput-object v6, v3, v4
+
+const/4 v4, 0x2
+
+const-string v6, "activities"
+
+aput-object v6, v3, v4
+
+invoke-virtual {v2, v3}, Ljava/lang/Runtime;->exec([Ljava/lang/String;)Ljava/lang/Process;
+
+move-result-object v0
+
+new-instance v2, Ljava/io/BufferedReader;
+
+new-instance v3, Ljava/io/InputStreamReader;
+
+invoke-virtual {v0}, Ljava/lang/Process;->getInputStream()Ljava/io/InputStream;
+
+move-result-object v4
+
+invoke-direct {v3, v4}, Ljava/io/InputStreamReader;-><init>(Ljava/io/InputStream;)V
+
+invoke-direct {v2, v3}, Ljava/io/BufferedReader;-><init>(Ljava/io/Reader;)V
+:try_end_0
+.catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_0
+.catchall {:try_start_0 .. :try_end_0} :catchall_0
+
+move-object v1, v2
+
+:cond_loop
+:try_start_1
+invoke-virtual {v1}, Ljava/io/BufferedReader;->readLine()Ljava/lang/String;
+
+move-result-object v2
+
+if-eqz v2, :cond_done
+
+const-string v3, "requestedOrientation="
+
+invoke-virtual {v2, v3}, Ljava/lang/String;->indexOf(Ljava/lang/String;)I
+
+move-result v4
+
+if-ltz v4, :cond_loop
+
+invoke-virtual {v3}, Ljava/lang/String;->length()I
+
+move-result v3
+
+add-int/2addr v4, v3
+
+invoke-virtual {v2, v4}, Ljava/lang/String;->substring(I)Ljava/lang/String;
+
+move-result-object v2
+
+invoke-virtual {v2}, Ljava/lang/String;->trim()Ljava/lang/String;
+
+move-result-object v2
+
+const/16 v3, 0x20
+
+invoke-virtual {v2, v3}, Ljava/lang/String;->indexOf(I)I
+
+move-result v3
+
+if-ltz v3, :cond_use_whole
+
+const/4 v4, 0x0
+
+invoke-virtual {v2, v4, v3}, Ljava/lang/String;->substring(II)Ljava/lang/String;
+
+move-result-object v5
+
+goto :cond_done
+
+:cond_use_whole
+move-object v5, v2
+:try_end_1
+.catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :catch_0
+.catchall {:try_start_1 .. :try_end_1} :catchall_0
+
+:cond_done
+if-eqz v1, :cond_close_proc_0
+
+:try_start_2
+invoke-virtual {v1}, Ljava/io/BufferedReader;->close()V
+:try_end_2
+.catch Ljava/lang/Throwable; {:try_start_2 .. :try_end_2} :catch_1
+
+:catch_1
+:cond_close_proc_0
+if-eqz v0, :cond_ret
+
+:try_start_3
+invoke-virtual {v0}, Ljava/lang/Process;->destroy()V
+:try_end_3
+.catch Ljava/lang/Throwable; {:try_start_3 .. :try_end_3} :catch_2
+
+:catch_2
+goto :cond_ret
+
+:catch_0
+move-exception v2
+
+    if-eqz v1, :cond_close_proc_1
+
+:try_start_4
+invoke-virtual {v1}, Ljava/io/BufferedReader;->close()V
+:try_end_4
+.catch Ljava/lang/Throwable; {:try_start_4 .. :try_end_4} :catch_3
+
+:catch_3
+:cond_close_proc_1
+if-eqz v0, :cond_ret
+
+:try_start_5
+invoke-virtual {v0}, Ljava/lang/Process;->destroy()V
+:try_end_5
+.catch Ljava/lang/Throwable; {:try_start_5 .. :try_end_5} :catch_4
+
+:catch_4
+goto :cond_ret
+
+:catchall_0
+move-exception v2
+
+    if-eqz v1, :cond_close_proc_2
+
+:try_start_6
+invoke-virtual {v1}, Ljava/io/BufferedReader;->close()V
+:try_end_6
+.catch Ljava/lang/Throwable; {:try_start_6 .. :try_end_6} :catch_5
+
+:catch_5
+:cond_close_proc_2
+if-eqz v0, :cond_throw
+
+:try_start_7
+invoke-virtual {v0}, Ljava/lang/Process;->destroy()V
+:try_end_7
+.catch Ljava/lang/Throwable; {:try_start_7 .. :try_end_7} :catch_6
+
+:catch_6
+:cond_throw
+throw v2
+
+:cond_ret
+return-object v5
+.end method
+
+.method public static isLandscapeOrientationToken(Ljava/lang/String;)Z
+.locals 3
+
+const/4 v0, 0x0
+
+if-eqz p0, :cond_ret
+
+const-string v1, "0"
+
+invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+move-result v2
+
+if-nez v2, :cond_true
+
+const-string v1, "6"
+
+invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+move-result v2
+
+if-nez v2, :cond_true
+
+const-string v1, "8"
+
+invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+move-result v2
+
+if-nez v2, :cond_true
+
+const-string v1, "11"
+
+invoke-virtual {p0, v1}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+move-result v2
+
+if-nez v2, :cond_true
+
+const-string v1, "LANDSCAPE"
+
+invoke-virtual {p0, v1}, Ljava/lang/String;->contains(Ljava/lang/CharSequence;)Z
+
+move-result v2
+
+if-eqz v2, :cond_ret
+
+:cond_true
+const/4 v0, 0x1
+
+:cond_ret
+return v0
+.end method
+
+.method public static checkTopOrientationAndNotify()V
+.locals 2
+
+invoke-static {}, Lcom/tile/rotation2/ForeWatcher;->readTopRequestedOrientation()Ljava/lang/String;
+
+move-result-object v0
+
+if-eqz v0, :cond_ret
+
+invoke-static {v0}, Lcom/tile/rotation2/ForeWatcher;->isLandscapeOrientationToken(Ljava/lang/String;)Z
+
+move-result v0
+
+if-eqz v0, :cond_not_land
+
+const/4 v1, 0x1
+
+sput-boolean v1, Lcom/tile/rotation2/ForeWatcher;->lastLandscapeSeen:Z
+
+return-void
+
+:cond_not_land
+sget-boolean v0, Lcom/tile/rotation2/ForeWatcher;->lastLandscapeSeen:Z
+
+if-eqz v0, :cond_ret
+
+const/4 v1, 0x0
+
+sput-boolean v1, Lcom/tile/rotation2/ForeWatcher;->lastLandscapeSeen:Z
+
+invoke-static {}, Lcom/tile/rotation2/ForeWatcher;->notifyOrientationReleasedStatic()V
+
+:cond_ret
+return-void
+.end method
+"""
+    text = text.rstrip() + "\n" + methods
+    FW.write_text(text, encoding="utf-8")
+    print("PATCH F OK: ForeWatcher dumpsys requestedOrientation polling added")
 
 patch_float_window()
 patch_front_task()
@@ -731,4 +1113,6 @@ patch_receiver()
 patch_click()
 write_recover_runnable()
 patch_fore_watcher_orientation_lifecycle()
+patch_fore_watcher_polling()
+write_fore_watcher_poll_runnable()
 print("All fresh v24 patches applied.")
