@@ -754,9 +754,9 @@ invoke-virtual {v0, p0, v1, v2}, Landroid/os/Handler;->postDelayed(Ljava/lang/Ru
 return-void
 .end method
 """
-      p = ROOT / "com/tile/rotation2/ForeWatcher$OrientationPoll.smali"
-      p.write_text(src, encoding="utf-8")
-      print("NEW CLASS OK: ForeWatcher$OrientationPoll runnable")
+    p = ROOT / "com/tile/rotation2/ForeWatcher$OrientationPoll.smali"
+    p.write_text(src, encoding="utf-8")
+    print("NEW CLASS OK: ForeWatcher$OrientationPoll runnable")
 
 def patch_fore_watcher_polling():
     text = FW.read_text(encoding="utf-8")
